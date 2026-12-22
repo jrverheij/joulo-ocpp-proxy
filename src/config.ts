@@ -19,6 +19,7 @@ export interface Config {
   loggerConfig: LoggerConfig;
   queueDir: string;
   blockedCsmsActions: string[];
+  allowedChargePointIds?: string[];
 }
 
 export interface CsmsBackend {
@@ -82,6 +83,15 @@ export function loadConfig(): Config {
           .filter(Boolean)
       : [];
 
+  const rawAllowedIds = process.env.ALLOWED_CHARGE_POINT_IDS;
+  const allowedChargePointIds: string[] =
+    rawAllowedIds !== undefined
+      ? rawAllowedIds
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean)
+      : [];
+
   return {
     port,
     primaryCsms: {
@@ -95,5 +105,6 @@ export function loadConfig(): Config {
     },
     queueDir,
     blockedCsmsActions,
+    allowedChargePointIds,
   };
 }
