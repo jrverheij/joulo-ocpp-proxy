@@ -96,6 +96,18 @@ export function startProxy(config: Config) {
       return;
     }
 
+    if (
+      config.allowedChargePointIds &&
+      config.allowedChargePointIds.length > 0 &&
+      !config.allowedChargePointIds.includes(chargePointId)
+    ) {
+      log.warn("rejected connection: charge point ID not in allowlist", {
+        chargePointId: maskString(chargePointId),
+      });
+      ws.close(1008, "Charge point ID not allowed");
+      return;
+    }
+
     const protocol = ws.protocol;
     const authHeader = req.headers.authorization;
     const ipAddress = (req.headers["x-forwarded-for"] as string || req.socket.remoteAddress || "Unknown").split(",")[0].trim();
@@ -172,7 +184,7 @@ function getDashboardHtml(config: Config): string {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OCPP Proxy</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" integrity="sha384-T/4KgSWuZEPozpPz7rnnp/5lDSnpY1VPJCojf1S81uTHS1E38qgLfMgVsAeRCWc4" crossorigin="anonymous"></script>
   <style>
     :root {
       /* Apple Dark Palette (Default) */
