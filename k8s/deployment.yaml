@@ -55,6 +55,8 @@ spec:
               value: /app/queue
             - name: BLOCKED_CSMS_ACTIONS
               value: ChangeConfiguration,UpdateFirmware
+            - name: ALLOWED_CHARGE_POINT_IDS
+              value: "CHARGER-001"
           ports:
             - containerPort: 9000
           volumeMounts:

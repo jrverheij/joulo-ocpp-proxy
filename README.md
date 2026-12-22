@@ -12,7 +12,8 @@ This fork builds upon the original `joulo-nl/joulo-ocpp-proxy` and introduces en
 *   **Disk-Persistent Bounded Queue:** When a secondary CSMS is offline, critical messages (`StartTransaction`, `StopTransaction`, `MeterValues`) are serialized to a disk-based persistent queue to ensure zero telemetry loss. Non-critical messages (like `Heartbeat`) are held in a bounded in-memory buffer.
 *   **Resilient Session State & Lifetime Energy Tracker:** Throttles writes to disk to save active charging metrics, rolling chart histories, and cumulative transaction energy (kWh) to survive proxy container restarts.
 *   **Stale Session Cleanup (PR #3):** Automatically destroys any existing stale sessions when a charger reconnects, cleanly terminating the zombie WebSocket connection to the upstream CSMS, preventing charger reconnect loops.
-*   **Auto-Pong & Startup Buffer:** Buffers early op-code packets during handshakes to prevent packet drops and disables auto-pongs for transparent protocol state management.
+*   **Charge Point Allowlist (`ALLOWED_CHARGE_POINT_IDS`):** Optional comma-separated allowlist of permitted charge point IDs. When configured, unknown charge points are rejected immediately with WebSocket close `1008` before any session or queue state is created.
+*   **Auto-Pong & Startup Buffer:** Buffers early op-code packets during handshakes to prevent packet drops; forwards pings transparently on the primary CSMS (`autoPong: false`) while automatically answering secondary CSMS keepalive pings (`autoPong: true`).
 *   **Automated Dependency Updates & Registry Cleanup:** Weekly security scanning via Dependabot, alongside automated GitHub Actions cleanup to prune old intermediate `sha-*` package versions from GHCR.
 
 ---
@@ -88,6 +89,7 @@ All configuration is managed via environment variables:
 | `PRIMARY_CSMS_APPEND_CHARGE_POINT_ID` | No | `true` | Automatically append charge point ID to primary CSMS URL |
 | `SECONDARY_CSMS_APPEND_CHARGE_POINT_ID` | No | `true` | Automatically append charge point ID to secondary CSMS URLs |
 | `BLOCKED_CSMS_ACTIONS` | No | `""` (empty) | Comma-separated list of downstream OCPP actions to block from primary CSMS (e.g. `ChangeConfiguration,UpdateFirmware`) |
+| `ALLOWED_CHARGE_POINT_IDS` | No | `""` (empty = allow all) | Comma-separated allowlist of permitted charge point IDs; unknown IDs are rejected with WebSocket close `1008` |
 | `PORT` | No | `9000` | Port the proxy server listens on |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error` |
 | `LOG_DEBUG_MESSAGE_MAX_LENGTH` | No | `120` | Max character length for OCPP payloads in debug logs |
