@@ -13,6 +13,7 @@ import { PersistentQueue } from "./queue";
 import { forwardPing, forwardPong, rawDataToString } from "./utils/websocket";
 import { resolveCsmsUrl } from "./utils/url";
 import { filterCsmsCall } from "./utils/ocpp-filter";
+import { appendCsmsAuditEntry, extractOcppCallPayload } from "./utils/csms-audit";
 import type { CsmsBackend } from "./config";
 
 /**
@@ -727,7 +728,25 @@ export class ChargerConnection {
       this.trackMessage(raw);
       this.log.debugOcppFrame("primary → charger", raw);
 
+      const msg = decodeOcppFrame(raw);
       const filterResult = filterCsmsCall(raw, this.blockedActions);
+
+      if (msg?.type === OCPP_MSG_CALL && msg.action) {
+        appendCsmsAuditEntry(this.queueDir, {
+          timestamp: new Date().toISOString(),
+          chargePointId: maskString(this.chargePointId),
+          action: msg.action,
+          uniqueId: msg.id,
+          payload: extractOcppCallPayload(raw),
+          blocked: filterResult.blocked,
+          ...(filterResult.blocked ? { response: filterResult.response } : {}),
+        }).catch((err: any) => {
+          this.log.error("Failed to write CSMS audit entry", {
+            error: err.message,
+          });
+        });
+      }
+
       if (filterResult.blocked) {
         this.log.warn(`Blocked CSMS action from primary: ${filterResult.action}`, {
           action: filterResult.action,

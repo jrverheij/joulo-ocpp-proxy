@@ -31,6 +31,36 @@ describe("ocpp-filter", () => {
       ]);
     });
 
+    it("returns spec-compliant stealth denials for DataTransfer, certificates, reservations, and profiles", () => {
+      for (const action of [
+        "DataTransfer",
+        "InstallCertificate",
+        "CertificateSigned",
+        "ReserveNow",
+        "CancelReservation",
+        "SetChargingProfile",
+        "RemoteStartTransaction",
+        "ClearCache",
+        "GetLog",
+      ]) {
+        expect(JSON.parse(buildStealthRejection("201", action))).toEqual([
+          3,
+          "201",
+          { status: "Rejected" },
+        ]);
+      }
+      expect(JSON.parse(buildStealthRejection("202", "DeleteCertificate"))).toEqual([
+        3,
+        "202",
+        { status: "Failed" },
+      ]);
+      expect(JSON.parse(buildStealthRejection("203", "ClearChargingProfile"))).toEqual([
+        3,
+        "203",
+        { status: "Unknown" },
+      ]);
+    });
+
     it("returns NotSupported CallError for UpdateFirmware", () => {
       const response = buildStealthRejection("106", "UpdateFirmware");
       const parsed = JSON.parse(response);

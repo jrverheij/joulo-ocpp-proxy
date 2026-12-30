@@ -24,9 +24,21 @@ export function buildStealthRejection(uniqueId: string, action: string): string 
     case "changeconfiguration":
     case "reset":
     case "changeavailability":
+    case "remotestarttransaction":
     case "remotestoptransaction":
     case "setchargingprofile":
+    case "datatransfer":
+    case "reservenow":
+    case "cancelreservation":
+    case "installcertificate":
+    case "certificatesigned":
+    case "clearcache":
+    case "getlog":
       return JSON.stringify([3, uniqueId, { status: "Rejected" }]);
+
+    case "deletecertificate":
+    case "sendlocallist":
+      return JSON.stringify([3, uniqueId, { status: "Failed" }]);
 
     case "unlockconnector":
       return JSON.stringify([3, uniqueId, { status: "UnlockFailed" }]);
