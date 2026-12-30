@@ -219,4 +219,36 @@ describe("ChargerConnection State & Accumulator", () => {
     conn.teardown();
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
+
+  it("should not mark transactionActive on standalone MeterValues without transactionId while Available", async () => {
+    const chargePointId = "CP_IDLE_MV_TEST";
+    const mockCharger = new MockWebSocket() as any;
+    const conn = new ChargerConnection(
+      mockCharger,
+      chargePointId,
+      { url: "ws://localhost:8001", appendChargePointId: true },
+      [],
+      testBaseDir,
+      "ocpp1.6",
+      undefined,
+      "127.0.0.1"
+    );
+
+    const mvMsg = JSON.stringify([2, "msg-mv-idle", "MeterValues", {
+      connectorId: 1,
+      meterValue: [{
+        timestamp: new Date().toISOString(),
+        sampledValue: [{ value: "38666.6", measurand: "Energy.Active.Import.Register", unit: "kWh" }]
+      }]
+    }]);
+    mockCharger.emit("message", Buffer.from(mvMsg));
+
+    const metrics = conn.getMetrics();
+    expect(metrics.chargerStatus).toBe("Available");
+    expect(metrics.transactionActive).toBe(false);
+    expect(metrics.latestEnergy).toBe(0);
+
+    conn.teardown();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
 });

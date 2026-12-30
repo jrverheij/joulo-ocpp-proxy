@@ -374,11 +374,17 @@ export class ChargerConnection {
       this.latestEnergy = state.latestEnergy ?? 0;
       this.powerHistory = state.powerHistory ?? [];
       this.energyHistory = state.energyHistory ?? [];
-      this.initialEnergy = state.initialEnergy ?? null;
       this.currentTransactionId = state.currentTransactionId ?? null;
-      this.transactionActive = state.transactionActive ?? (this.initialEnergy !== null);
       this.transactionStartedAt = state.transactionStartedAt ?? null;
       this.chargerStatus = state.chargerStatus ?? "Available";
+      const hasStaleIdleEnergy =
+        this.chargerStatus === "Available" &&
+        this.currentTransactionId === null &&
+        this.transactionStartedAt === null;
+      this.initialEnergy = hasStaleIdleEnergy ? null : (state.initialEnergy ?? null);
+      this.transactionActive = hasStaleIdleEnergy
+        ? false
+        : (state.transactionActive ?? (this.initialEnergy !== null));
       this.lastEnergyTime = state.lastEnergyTime ?? null;
       this.lastEnergyValue = state.lastEnergyValue ?? null;
       this.lifetimeChargedEnergyKwh = state.lifetimeChargedEnergyKwh ?? 0;
@@ -515,6 +521,13 @@ export class ChargerConnection {
             const payload = parsed[3] as Record<string, any>;
             if (payload && typeof payload.status === "string") {
               this.chargerStatus = payload.status;
+              if (
+                payload.status === "Available" &&
+                !this.transactionActive &&
+                this.currentTransactionId === null
+              ) {
+                this.initialEnergy = null;
+              }
               this.log.info("intercepted StatusNotification", { status: this.chargerStatus });
               this.saveSessionState(false).catch(() => {});
             }
@@ -566,8 +579,8 @@ export class ChargerConnection {
           }
         }
 
-        // Handle energy & session energy calculation
-        if (metrics.energy !== undefined) {
+        // Handle energy & session energy calculation only during an active transaction
+        if (metrics.energy !== undefined && this.transactionActive) {
           if (this.initialEnergy === null) {
             this.initialEnergy = metrics.energy;
             this.log.info("set initial session energy", { initialEnergy: this.initialEnergy });
@@ -940,7 +953,7 @@ export class ChargerConnection {
       })),
       latestPower: this.latestPower,
       latestEnergy: this.latestEnergy,
-      transactionActive: this.transactionActive || (this.initialEnergy !== null),
+      transactionActive: this.transactionActive,
       transactionStartedAt: this.transactionStartedAt,
       chargerStatus: this.chargerStatus,
       lifetimeChargedEnergyKwh: totalLifetime,
