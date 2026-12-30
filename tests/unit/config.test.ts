@@ -190,4 +190,17 @@ describe("loadConfig", () => {
     const config = loadConfig();
     expect(config.blockedCsmsActions).toEqual([]);
   });
+
+  it("defaults allowedChargePointIds to empty array when unset", () => {
+    vi.stubEnv("PRIMARY_CSMS_URL", "ws://primary.local/ocpp");
+    const config = loadConfig();
+    expect(config.allowedChargePointIds).toEqual([]);
+  });
+
+  it("parses comma-separated ALLOWED_CHARGE_POINT_IDS", () => {
+    vi.stubEnv("PRIMARY_CSMS_URL", "ws://primary.local/ocpp");
+    vi.stubEnv("ALLOWED_CHARGE_POINT_IDS", " CP-01 , CP-02 ,, ");
+    const config = loadConfig();
+    expect(config.allowedChargePointIds).toEqual(["CP-01", "CP-02"]);
+  });
 });

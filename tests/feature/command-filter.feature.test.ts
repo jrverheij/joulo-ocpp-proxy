@@ -197,6 +197,36 @@ describe("Feature: OCPP CSMS Command Filtering", () => {
     const msgAtCharger = await allowPromise;
     expect(msgAtCharger).toBe(remoteStartCall);
 
+    // 5. Verify persistent CSMS audit log recorded both blocked and allowed calls
+    await sleep(100);
+    const auditFile = path.join(queueDir, "csms-audit.jsonl");
+    expect(fs.existsSync(auditFile)).toBe(true);
+    const entries = fs
+      .readFileSync(auditFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).toMatchObject({
+      chargePointId: "CP*****01",
+      action: "ChangeConfiguration",
+      uniqueId: "csms-msg-101",
+      payload: { key: "MaxCurrent", value: "6" },
+      blocked: true,
+    });
+    expect(entries[1]).toMatchObject({
+      action: "UpdateFirmware",
+      uniqueId: "csms-msg-102",
+      blocked: true,
+    });
+    expect(entries[2]).toMatchObject({
+      action: "RemoteStartTransaction",
+      uniqueId: "csms-msg-103",
+      payload: { idTag: "VALID-RFID-123", connectorId: 1 },
+      blocked: false,
+    });
+
     charger.close();
   });
 });

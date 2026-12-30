@@ -251,4 +251,87 @@ describe("ChargerConnection State & Accumulator", () => {
     conn.teardown();
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
+
+  it("should self-heal stale idle initialEnergy and history when loading session_state.json", async () => {
+    const chargePointId = "CP_STALE_IDLE_STATE";
+    const stateFilePath = path.join(testBaseDir, chargePointId, "session_state.json");
+    await fsPromises.mkdir(path.dirname(stateFilePath), { recursive: true });
+    await fsPromises.writeFile(
+      stateFilePath,
+      JSON.stringify({
+        chargerStatus: "Available",
+        initialEnergy: 38666.6,
+        currentTransactionId: null,
+        transactionActive: true,
+        transactionStartedAt: null,
+        powerHistory: [{ time: 1000, value: 0 }],
+        energyHistory: [{ time: 1000, value: 0 }],
+        lifetimeChargedEnergyKwh: 100,
+      }),
+      "utf8"
+    );
+
+    const mockCharger = new MockWebSocket() as any;
+    const conn = new ChargerConnection(
+      mockCharger,
+      chargePointId,
+      { url: "ws://localhost:8001", appendChargePointId: true },
+      [],
+      testBaseDir,
+      "ocpp1.6",
+      undefined,
+      "127.0.0.1"
+    );
+
+    const metrics = conn.getMetrics();
+    expect(metrics.transactionActive).toBe(false);
+    expect(metrics.powerHistory).toEqual([]);
+    expect(metrics.energyHistory).toEqual([]);
+    expect(metrics.lifetimeChargedEnergyKwh).toBe(100);
+
+    conn.teardown();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+
+  it("should activate transaction tracking when MeterValues includes a transactionId", async () => {
+    const chargePointId = "CP_MID_TX_MV_TEST";
+    const mockCharger = new MockWebSocket() as any;
+    const conn = new ChargerConnection(
+      mockCharger,
+      chargePointId,
+      { url: "ws://localhost:8001", appendChargePointId: true },
+      [],
+      testBaseDir,
+      "ocpp1.6",
+      undefined,
+      "127.0.0.1"
+    );
+
+    const mv1 = JSON.stringify([2, "mv-1", "MeterValues", {
+      connectorId: 1,
+      transactionId: 777,
+      meterValue: [{
+        timestamp: new Date().toISOString(),
+        sampledValue: [{ value: "500.0", measurand: "Energy.Active.Import.Register", unit: "kWh" }]
+      }]
+    }]);
+    mockCharger.emit("message", Buffer.from(mv1));
+
+    const mv2 = JSON.stringify([2, "mv-2", "MeterValues", {
+      connectorId: 1,
+      transactionId: 777,
+      meterValue: [{
+        timestamp: new Date().toISOString(),
+        sampledValue: [{ value: "502.5", measurand: "Energy.Active.Import.Register", unit: "kWh" }]
+      }]
+    }]);
+    mockCharger.emit("message", Buffer.from(mv2));
+
+    const metrics = conn.getMetrics();
+    expect(metrics.transactionActive).toBe(true);
+    expect(metrics.latestEnergy).toBe(2.5);
+
+    conn.teardown();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
 });

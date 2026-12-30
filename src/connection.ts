@@ -385,6 +385,10 @@ export class ChargerConnection {
       this.transactionActive = hasStaleIdleEnergy
         ? false
         : (state.transactionActive ?? (this.initialEnergy !== null));
+      if (hasStaleIdleEnergy) {
+        this.powerHistory = [];
+        this.energyHistory = [];
+      }
       this.lastEnergyTime = state.lastEnergyTime ?? null;
       this.lastEnergyValue = state.lastEnergyValue ?? null;
       this.lifetimeChargedEnergyKwh = state.lifetimeChargedEnergyKwh ?? 0;

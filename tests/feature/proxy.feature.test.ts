@@ -511,4 +511,93 @@ describe("proxy feature", () => {
     closeWaits.push(waitForClose(secondUpstream));
     await Promise.all(closeWaits);
   });
+
+  it("enforces ALLOWED_CHARGE_POINT_IDS with close code 1008 for unknown chargers", async () => {
+    const primaryConnPromise = waitForConnection(primary);
+    const primaryPort = await startWsServer(primary);
+    const proxyPort = await allocatePort();
+
+    startProxy({
+      port: proxyPort,
+      primaryCsms: {
+        url: `ws://127.0.0.1:${String(primaryPort)}`,
+        appendChargePointId: true,
+      },
+      secondaryCsms: [],
+      loggerConfig: { logLevel: "error" },
+      queueDir: "./queue",
+      blockedCsmsActions: [],
+      allowedChargePointIds: ["cp-allowed"],
+    });
+
+    const rejected = await connectWhenOpen(
+      `ws://127.0.0.1:${String(proxyPort)}/cp-intruder`,
+      "ocpp1.6"
+    );
+    openChargers.push(rejected);
+    const closeEvent = await waitForClose(rejected);
+    expect(closeEvent.code).toBe(1008);
+
+    const allowed = await connectWhenOpen(
+      `ws://127.0.0.1:${String(proxyPort)}/cp-allowed`,
+      "ocpp1.6"
+    );
+    openChargers.push(allowed);
+    const { socket: upstream } = await primaryConnPromise;
+    expect(upstream.readyState).toBe(WebSocket.OPEN);
+
+    const closePrimary = waitForClose(upstream);
+    allowed.close();
+    await closePrimary;
+  });
+
+  it("automatically responds with pong to secondary CSMS WebSocket pings", async () => {
+    const primaryConnPromise = waitForConnection(primary);
+    const secondaryConnPromise = waitForConnection(secondary);
+
+    const primaryPort = await startWsServer(primary);
+    const secondaryPort = await startWsServer(secondary);
+    const proxyPort = await allocatePort();
+
+    startProxy({
+      port: proxyPort,
+      primaryCsms: {
+        url: `ws://127.0.0.1:${String(primaryPort)}`,
+        appendChargePointId: true,
+      },
+      secondaryCsms: [
+        {
+          url: `ws://127.0.0.1:${String(secondaryPort)}`,
+          appendChargePointId: true,
+        },
+      ],
+      loggerConfig: { logLevel: "error" },
+      queueDir: "./queue",
+      blockedCsmsActions: [],
+    });
+
+    const charger = await connectWhenOpen(
+      `ws://127.0.0.1:${String(proxyPort)}/cp-pong-test`,
+      "ocpp1.6"
+    );
+    openChargers.push(charger);
+
+    const { socket: upstreamPrimary } = await primaryConnPromise;
+    const { socket: upstreamSecondary } = await secondaryConnPromise;
+
+    const pongPayload = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("secondary pong timeout")), 2000);
+      upstreamSecondary.once("pong", (data) => {
+        clearTimeout(timer);
+        resolve(data.toString());
+      });
+      upstreamSecondary.ping("ha-keepalive");
+    });
+
+    expect(pongPayload).toBe("ha-keepalive");
+
+    const closePrimary = waitForClose(upstreamPrimary);
+    charger.close();
+    await closePrimary;
+  });
 });
